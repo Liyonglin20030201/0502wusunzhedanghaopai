@@ -9,7 +9,6 @@ import time
 import torch
 import torch.nn as nn
 import torch.optim as optim
-from torch.utils.tensorboard import SummaryWriter
 
 from config import config
 

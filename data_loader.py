@@ -228,9 +228,24 @@ def get_data_transforms(is_train=True):
 
     if is_train:
         # 训练集：添加数据增强
+        # 正确的增强顺序：
+        # 1. Resize（先统一尺寸，避免几何变换后尺寸不一致）
+        # 2. 几何变换（翻转、旋转）- 作用于PIL Image
+        # 3. 颜色变换（颜色抖动）- 作用于PIL Image
+        # 4. ToTensor - 转换为Tensor
+        # 5. 像素级变换（噪声、遮挡）- 作用于Tensor
+        # 6. Normalize - 归一化
+
         train_transforms = []
 
-        # 1. 基础几何变换
+        # 1. 首先调整大小（只做一次！）
+        # 这一步放在最前面，确保后续所有变换都在统一尺寸上进行
+        train_transforms.append(
+            transforms.Resize((config.img_height, config.img_width))
+        )
+
+        # 2. 几何变换（翻转、旋转）
+        # 这些操作在统一尺寸的PIL Image上进行
         if aug_config.get("random_horizontal_flip", 0) > 0:
             train_transforms.append(
                 transforms.RandomHorizontalFlip(p=aug_config["random_horizontal_flip"])
@@ -241,7 +256,8 @@ def get_data_transforms(is_train=True):
                 transforms.RandomRotation(degrees=aug_config["random_rotation_degrees"])
             )
 
-        # 2. 颜色抖动
+        # 3. 颜色抖动
+        # 颜色变换也在PIL Image上进行，不需要在这之后再Resize
         if aug_config.get("color_jitter"):
             cj = aug_config["color_jitter"]
             train_transforms.append(
@@ -253,15 +269,10 @@ def get_data_transforms(is_train=True):
                 )
             )
 
-        # 3. 先调整大小（后续增强需要固定尺寸）
-        train_transforms.append(
-            transforms.Resize((config.img_height, config.img_width))
-        )
-
-        # 4. 转换为Tensor
+        # 4. 转换为Tensor (0-1范围)
         train_transforms.append(transforms.ToTensor())
 
-        # 5. 添加随机噪声
+        # 5. 添加随机噪声（像素级变换，在Tensor上操作）
         if aug_config.get("random_noise_std", 0) > 0:
             train_transforms.append(
                 RandomGaussianNoise(
@@ -271,7 +282,7 @@ def get_data_transforms(is_train=True):
                 )
             )
 
-        # 6. 随机遮挡
+        # 6. 随机遮挡（可以在PIL或Tensor上操作，这里自定义类支持两种）
         occlusion_config = aug_config.get("random_occlusion", {})
         if occlusion_config.get("enable", False):
             train_transforms.append(
@@ -283,7 +294,7 @@ def get_data_transforms(is_train=True):
                 )
             )
 
-        # 7. 归一化
+        # 7. 归一化（最后一步）
         train_transforms.append(
             transforms.Normalize(mean=config.normalize_mean, std=config.normalize_std)
         )
